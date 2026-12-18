@@ -24,7 +24,7 @@ import uuid
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-VERSION = "1.1"
+VERSION = "1.2"
 API_URL = "https://catbox.moe/user/api.php"
 TEMP_API_URL = "https://litterbox.catbox.moe/resources/internals/api.php"
 TEMP_TIMES = ("1h", "12h", "24h", "72h")
