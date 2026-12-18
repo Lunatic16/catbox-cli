@@ -3,7 +3,7 @@
 
 The interface goes to stderr and only the resulting links go to stdout,
 so `url=$(catbox clip.mp4)` works. Standard library only; exiftool and a
-screenshot tool are needed only for --strip and --shot.
+screenshot or clipboard tool are needed only for --strip, --shot and --clip.
 """
 
 from __future__ import annotations
@@ -39,6 +39,9 @@ STRIPPABLE = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".tif", ".tiff",
               ".heic", ".mp4", ".mov", ".m4v", ".m4a"}
 DATA_HOME = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
 HISTORY = DATA_HOME / "catbox" / "history.jsonl"
+CLIP_IMAGES = {"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp",
+               "image/gif": ".gif", "image/bmp": ".bmp"}
+CLIP_FILE_LISTS = ("text/uri-list", "x-special/gnome-copied-files")
 
 # ── Tokyo Night ──────────────────────────────────────────────────────────────
 COLOR = sys.stderr.isatty() and "NO_COLOR" not in os.environ
@@ -311,6 +314,51 @@ def take_screenshot(workdir: Path) -> Path:
     raise UploadError("no screenshot tool found (install flameshot, spectacle, grim+slurp or maim)")
 
 
+# ── Clipboard ────────────────────────────────────────────────────────────────
+def clipboard_files(workdir: Path) -> list[Path]:
+    """Return the clipboard's contents as files: copied files, else an image saved into workdir."""
+    if os.environ.get("WAYLAND_DISPLAY") and shutil.which("wl-paste"):
+        list_cmd = ["wl-paste", "--list-types"]
+
+        def read_cmd(mime: str) -> list[str]:
+            return ["wl-paste", "--no-newline", "--type", mime]
+    elif os.environ.get("DISPLAY") and shutil.which("xclip"):
+        list_cmd = ["xclip", "-selection", "clipboard", "-t", "TARGETS", "-o"]
+
+        def read_cmd(mime: str) -> list[str]:
+            return ["xclip", "-selection", "clipboard", "-t", mime, "-o"]
+    else:
+        raise UploadError("--clip needs wl-clipboard (Wayland) or xclip (X11)")
+
+    def read(cmd: list[str]) -> bytes:
+        try:
+            result = subprocess.run(cmd, capture_output=True, timeout=20)
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise UploadError(f"couldn't read the clipboard: {exc}") from exc
+        return result.stdout if result.returncode == 0 else b""
+
+    types = set(read(list_cmd).decode("utf-8", "replace").split())
+
+    # Files copied in a file manager: upload the originals, not a thumbnail.
+    for kind in CLIP_FILE_LISTS:
+        if kind in types:
+            lines = read(read_cmd(kind)).decode("utf-8", "replace").splitlines()
+            paths = [Path(unquote(urlsplit(line.strip()).path))
+                     for line in lines if line.strip().startswith("file://")]
+            if paths:
+                return paths
+
+    mime = next((m for m in CLIP_IMAGES if m in types), None)
+    if mime:
+        data = read(read_cmd(mime))
+        if data:
+            out = workdir / (time.strftime("clipboard-%Y%m%d-%H%M%S") + CLIP_IMAGES[mime])
+            out.write_bytes(data)
+            return [out]
+
+    raise UploadError("nothing to upload on the clipboard (copy an image or a file first)")
+
+
 # ── History ──────────────────────────────────────────────────────────────────
 def remember(name: str, link: str, size: int, temp: str) -> None:
     now = int(time.time())
@@ -458,13 +506,24 @@ def shoot(opts: argparse.Namespace) -> int:
         return run([shot], opts)
 
 
+def paste(opts: argparse.Namespace) -> int:
+    with tempfile.TemporaryDirectory(prefix="catbox-clip-") as workdir:
+        try:
+            files = clipboard_files(Path(workdir))
+        except (UploadError, OSError) as exc:
+            say(f"  {RED}✗ {exc}{RESET}")
+            say()
+            return 1
+        return run(files, opts)
+
+
 def interactive(opts: argparse.Namespace) -> int:
     try:
         import readline  # noqa: F401  (line editing for input)
     except ImportError:
         pass
     say(f"  {FG}Drag files here or type their paths.{RESET}")
-    say(f"  {SOFT}:shot screenshot · :history recent uploads · q quit{RESET}")
+    say(f"  {SOFT}:shot screenshot · :clip clipboard · :history recent uploads · q quit{RESET}")
     say()
     while True:
         sys.stderr.write(f"  {PURPLE}❯{RESET} ")
@@ -480,6 +539,8 @@ def interactive(opts: argparse.Namespace) -> int:
             say()
             if line == ":shot":
                 shoot(opts)
+            elif line == ":clip":
+                paste(opts)
             elif line == ":history":
                 show_history()
             else:
@@ -493,6 +554,7 @@ def main() -> int:
     )
     parser.add_argument("files", nargs="*", type=Path, help="files to upload")
     parser.add_argument("-s", "--shot", action="store_true", help="screenshot a region and upload it")
+    parser.add_argument("-c", "--clip", action="store_true", help="upload the image or files on the clipboard")
     parser.add_argument(
         "-t", "--temp", choices=TEMP_TIMES, default="", metavar="TIME",
         help="temporary Litterbox link: 1h, 12h, 24h or 72h (up to 1 GB)",
@@ -517,9 +579,11 @@ def main() -> int:
             return show_history(args.history)
         banner()
         status = shoot(args) if args.shot else 0
+        if args.clip:
+            status = paste(args) or status
         if args.files:
             return run(args.files, args) or status
-        if args.shot:
+        if args.shot or args.clip:
             return status
         if not sys.stdin.isatty():
             parser.error("no files given")

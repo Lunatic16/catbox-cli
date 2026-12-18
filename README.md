@@ -18,6 +18,7 @@
 - 🎨 **Tokyo Night** interface
 - 🖱️ **Interactive mode** with drag and drop
 - 📸 **Screenshot upload**: select a region, get a link
+- 📎 **Clipboard upload**: copy an image or file, then run `catbox -c`
 - ⏳ **Temporary links** via [Litterbox](https://litterbox.catbox.moe), up to 1 GB
 - 🧹 **Metadata stripping** for photos and videos
 - 🕘 **Searchable upload history**
@@ -28,7 +29,7 @@
 ## 📥 Installation
 
 ```bash
-git clone https://github.com/Lunatic16/catbox-cli.git
+git clone https://github.com/<your-username>/catbox-cli.git
 cd catbox-cli
 install -Dm755 catbox.py ~/.local/bin/catbox
 ```
@@ -39,7 +40,7 @@ Make sure `~/.local/bin` is on your `PATH`.
 
 | Feature | Needs | Fedora |
 |---|---|---|
-| 📋 Clipboard | `wl-copy` or `xclip` | `sudo dnf install wl-clipboard xclip` |
+| 📋 Clipboard (`-c` and link copying) | `wl-clipboard` or `xclip` | `sudo dnf install wl-clipboard xclip` |
 | 🧹 `--strip` | `exiftool` | `sudo dnf install perl-Image-ExifTool` |
 | 📸 `--shot` | one screenshot tool | see below |
 
@@ -52,6 +53,7 @@ catbox video.mp4                  # 📤 upload one file
 catbox a.png b.gif "my clip.mkv"  # 📚 upload several
 catbox                            # 🖱️ interactive mode
 catbox --shot                     # 📸 screenshot and upload
+catbox --clip                     # 📎 upload what you just copied
 catbox --temp 24h big.mp4         # ⏳ temporary link
 catbox --strip photo.jpg          # 🧹 remove metadata first
 catbox --history                  # 🕘 last 20 uploads
@@ -59,13 +61,14 @@ catbox --history clip             # 🔍 search history
 url=$(catbox -n image.png)        # 🧩 capture the link
 ```
 
-In interactive mode, type `:shot` to take a screenshot, `:history` to list uploads, or `q` to quit.
+In interactive mode, type `:shot` to take a screenshot, `:clip` to upload the clipboard, `:history` to list uploads, or `q` to quit.
 
 ## ⚙️ Options
 
 | Option | Description |
 |---|---|
 | `-s`, `--shot` | Screenshot a region and upload it |
+| `-c`, `--clip` | Upload the image or files on the clipboard |
 | `-t`, `--temp TIME` | Temporary link: `1h`, `12h`, `24h` or `72h` |
 | `-x`, `--strip` | Remove metadata before uploading |
 | `-H`, `--history [SEARCH]` | List past uploads |
