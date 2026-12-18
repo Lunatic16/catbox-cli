@@ -29,7 +29,7 @@
 ## 📥 Installation
 
 ```bash
-git clone https://github.com/<your-username>/catbox-cli.git
+git clone https://github.com/Lunatic16/catbox-cli.git
 cd catbox-cli
 install -Dm755 catbox.py ~/.local/bin/catbox
 ```
